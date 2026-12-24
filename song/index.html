@@ -283,13 +283,16 @@ kbd { font-family: var(--font-ui); font-size: 0.8rem; border: 1px solid var(--li
   let clean = 0;
   const active = (hand) => store.hands === "both" || store.hands === hand;
 
+  // Whether a note is played, not just held on by a tie. A tie into the first practised measure
+  // has nothing before it, so that note is played.
+  const sounds = (m, n, d) => !n.held.includes(d) || (m === song.measures[from] && n.at === 0);
+
   function buildSteps() {
     const byTime = new Map();
     for (const m of song.measures.slice(from, to + 1)) for (const hand of ["right", "left"]) {
       if (!active(hand)) continue;
       for (const n of m[hand]) for (const d of n.ds) {
-        // A tie into the first measure has nothing before it here, so that note is played.
-        if (n.held.includes(d) && !(m === song.measures[from] && n.at === 0)) continue;
+        if (!sounds(m, n, d)) continue;
         if (!byTime.has(n.time)) byTime.set(n.time, []);
         byTime.get(n.time).push({ d, hand, midi: midiOf(d) });
       }
@@ -331,10 +334,10 @@ kbd { font-family: var(--font-ui); font-size: 0.8rem; border: 1px solid var(--li
   }
 
   // --- Sheet music ---
-  const S = 9, WIDTH = 360, LINE_H = 184, LEFT = 46;
+  const S = 9, WIDTH = 360, LINE_H = 192, LEFT = 46;
   const STAFF = {   // y is the bottom line
-    right: { bottom: 30, mid: 34, top: 38, y: 64, glyph: "\u{1D11E}", anchor: 32, dy: 17 / 16, names: 14 },
-    left: { bottom: 18, mid: 22, top: 26, y: 146, glyph: "\u{1D122}", anchor: 24, dy: 40 / 16, names: 173 } };
+    right: { bottom: 30, mid: 34, top: 38, y: 72, glyph: "\u{1D11E}", anchor: 32, dy: 17 / 16, names: 13 },
+    left: { bottom: 18, mid: 22, top: 26, y: 152, glyph: "\u{1D122}", anchor: 24, dy: 40 / 16, names: 180 } };
   const yOf = (c, d) => c.y - (d - c.bottom) * S / 2;
 
   // Two measures a line; a pickup shares the first line.
@@ -362,7 +365,7 @@ kbd { font-family: var(--font-ui); font-size: 0.8rem; border: 1px solid var(--li
         else all.appendChild(svgEl("text", { class: "music", x: cx, y: c.y, "text-anchor": "middle", style: `font-size:${4 * S}px` }, n.size === 4 ? "\u{1D13D}" : "\u{1D13E}"));
         continue;
       }
-      const isNow = active(hand) && inside && n.time === time && n.held.length < n.ds.length;
+      const isNow = active(hand) && inside && n.time === time && n.ds.some(d => sounds(m, n, d));
       const isDone = active(hand) && inside && (stopped || n.time < time || (isNow && n.ds.every(d => hit.has(midiOf(d)))));
       const el = svgEl("g", { class: isDone ? "done" : isNow ? "now" : "" });
       all.appendChild(el);
@@ -373,7 +376,7 @@ kbd { font-family: var(--font-ui); font-size: 0.8rem; border: 1px solid var(--li
         el.appendChild(svgEl("ellipse", { class: n.size <= 2 ? "open" : "", cx, cy: y, rx: n.size <= 2 ? 5 : 5.6, ry: n.size <= 2 ? 3.4 : 4, transform: `rotate(-20 ${cx} ${y})` }));
         if (n.dot) el.appendChild(svgEl("circle", { class: "solid", cx: cx + 11, cy: d % 2 ? y : y - S / 2, r: 1.7 }));
       }
-      if (store.names || (isNow && revealed)) el.appendChild(svgEl("text", { class: "name", x: cx, y: c.names }, n.held.length === n.ds.length ? "" : n.ds.map(d => LETTERS[d % 7]).join("")));
+      if (store.names || (isNow && revealed)) el.appendChild(svgEl("text", { class: "name", x: cx, y: c.names }, n.ds.filter(d => sounds(m, n, d)).map(d => LETTERS[d % 7]).join("")));
       drawn.push({ n, cx, el, hi: yOf(c, Math.max(...n.ds)), lo: yOf(c, Math.min(...n.ds)), avg: n.ds.reduce((a, b) => a + b) / n.ds.length });
     }
     // Stems: eighths that sit together in the same half of the measure share a beam.
@@ -432,7 +435,7 @@ kbd { font-family: var(--font-ui); font-size: 0.8rem; border: 1px solid var(--li
         const m = song.measures[i], x0 = left, w = m.len * unit + PAD;
         const x = (beat) => x0 + 13 + beat * unit;
         if (m.offset === 0) g.appendChild(svgEl("text", { class: "num", x: x0 + 2, y: (STAFF.right.y + STAFF.left.y - 4 * S) / 2 + 12 }, String(m.number)));
-        if (!stopped && steps.length && i === now) cursor.appendChild(svgEl("rect", { class: "cursor", x: x(t - m.start) - 10, y: 3, width: 20, height: 173, rx: 5 }));
+        if (!stopped && steps.length && i === now) cursor.appendChild(svgEl("rect", { class: "cursor", x: x(t - m.start) - 10, y: 3, width: 20, height: 181, rx: 5 }));
         drawHand(g, m, "right", x);
         drawHand(g, m, "left", x);
         left += w;
@@ -445,7 +448,7 @@ kbd { font-family: var(--font-ui); font-size: 0.8rem; border: 1px solid var(--li
   function drawKeyboard() {
     kb.replaceChildren();
     const W = 24, H = 76, BW = 14, BH = 47;
-    const ds = song.measures.flatMap(m => ["right", "left"].filter(active).flatMap(h => m[h].flatMap(n => n.ds)));
+    const ds = song.measures.slice(from, to + 1).flatMap(m => ["right", "left"].filter(active).flatMap(h => m[h].flatMap(n => n.ds)));
     if (!ds.length) ds.push(28);
     let low = Math.floor(Math.min(...ds) / 7) * 7, high = Math.floor(Math.max(...ds) / 7) * 7 + 6;
     if (high - low < 13) { if (store.hands === "left") low -= 7; else high += 7; }
@@ -467,7 +470,7 @@ kbd { font-family: var(--font-ui); font-size: 0.8rem; border: 1px solid var(--li
     for (let d = low; d < high; d++) {
       if ([0, 1, 3, 4, 5].includes(d % 7)) key("b", midiOf(d) + 1, { x: (d - low + 1) * W + 0.5 - BW / 2, width: BW, height: BH, rx: 1.5 });
     }
-    $("kb-caption").textContent = "Shaded keys are used in this song. " + (low <= 28 && high >= 28 ? "The dot marks middle C. " : "") + (connected ? "" : "Without a piano, tap a key to answer.");
+    $("kb-caption").textContent = "Shaded keys are used in these measures. " + (low <= 28 && high >= 28 ? "The dot marks middle C. " : "") + (connected ? "" : "Without a piano, tap a key to answer.");
   }
 
   function say(cls, text, detail) {
@@ -613,7 +616,10 @@ kbd { font-family: var(--font-ui); font-size: 0.8rem; border: 1px solid var(--li
   function choose(title) {
     song = songs.get(title);
     store.song = title;
-    from = 0; to = song.measures.length - 1;
+    const last = song.measures.length - 1, r = store.range;
+    // Come back to the measures last practised, if this is the same song.
+    if (r && r.song === title && Number.isInteger(r.from) && Number.isInteger(r.to) && 0 <= r.from && r.from <= r.to && r.to <= last) { from = r.from; to = r.to; }
+    else { from = 0; to = last; }
     $("song").replaceChildren(...[...songs.keys()].map(t => new Option(t, t, false, t === title)));
     for (const id of ["from", "to"]) $(id).replaceChildren(...song.measures.map((m, i) => new Option(m.offset ? "Pickup notes" : m.number, i)));
     $("from").value = from; $("to").value = to;
@@ -628,6 +634,7 @@ kbd { font-family: var(--font-ui); font-size: 0.8rem; border: 1px solid var(--li
     if (t.id === "from") { from = Number(t.value); to = Math.max(to, from); }
     if (t.id === "to") { to = Number(t.value); from = Math.min(from, to); }
     if (t.id === "from" || t.id === "to") { $("from").value = from; $("to").value = to; restart(); }
+    store.range = { song: store.song, from, to };
     save();
   });
   $("open").addEventListener("click", () => $("file").click());
@@ -640,6 +647,7 @@ kbd { font-family: var(--font-ui); font-size: 0.8rem; border: 1px solid var(--li
       const added = parseSong(raw);
       store.files = store.files.filter(f => f && f.title !== added.title).concat(raw);
       songs.set(added.title, added);
+      store.range = null;
       choose(added.title);
       save();
       $("file-note").textContent = `Added ${added.title}.`;
