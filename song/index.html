@@ -179,6 +179,7 @@ kbd { font-family: var(--font-ui); font-size: 0.8rem; border: 1px solid var(--li
       <div class="seg" role="radiogroup" aria-labelledby="hands-label"><input type="radio" name="hands" id="hands-right" value="right" checked><label for="hands-right">Right</label><input type="radio" name="hands" id="hands-left" value="left"><label for="hands-left">Left</label><input type="radio" name="hands" id="hands-both" value="both"><label for="hands-both">Both</label></div>
     </div>
     <label class="check" for="names"><input type="checkbox" id="names"> <span>Show letters</span></label>
+    <label class="check" for="repeat"><input type="checkbox" id="repeat"> <span>Repeat until I stop</span></label>
   </div>
 
   <section class="card" id="card">
@@ -189,7 +190,7 @@ kbd { font-family: var(--font-ui); font-size: 0.8rem; border: 1px solid var(--li
   </section>
 
   <section class="card summary" id="summary" hidden>
-    <h2>You reached the end</h2>
+    <h2 id="summary-title">You reached the end</h2>
     <p id="summary-text"></p>
     <button class="primary" id="again" type="button">Play again</button>
   </section>
@@ -197,6 +198,7 @@ kbd { font-family: var(--font-ui); font-size: 0.8rem; border: 1px solid var(--li
   <div class="controls" id="controls">
     <button class="primary" id="go" type="button">Show me</button>
     <button id="restart" type="button">Start over</button>
+    <button id="stop" type="button" hidden>Stop</button>
   </div>
 
   <div class="keys">
@@ -268,7 +270,7 @@ kbd { font-family: var(--font-ui); font-size: 0.8rem; border: 1px solid var(--li
   }
 
   const songs = new Map([[SAMPLE.title, parseSong(SAMPLE)]]);
-  let store = { files: [], song: SAMPLE.title, hands: "right", names: false };
+  let store = { files: [], song: SAMPLE.title, hands: "right", names: false, repeat: false };
   try {
     const saved = JSON.parse(localStorage.getItem("play-the-song") || "null");
     if (saved) store = { ...store, ...saved };
@@ -285,6 +287,7 @@ kbd { font-family: var(--font-ui); font-size: 0.8rem; border: 1px solid var(--li
   let hit = new Set();           // MIDI numbers already played in this step
   let missed = false, revealed = false, wrong = null, stopped = false, connected = false;
   let clean = 0;
+  let laps = 0, lastLap = "";    // times played through while repeating, and how the last one went
   const active = (hand) => store.hands === "both" || store.hands === hand;
 
   // Whether a note is played, not just held on by a tie. A tie into the first practised measure
@@ -305,9 +308,20 @@ kbd { font-family: var(--font-ui); font-size: 0.8rem; border: 1px solid var(--li
   }
   function restart() {
     buildSteps();
-    pos = clean = 0;
+    pos = clean = laps = 0;
+    lastLap = "";
     stopped = false;
     begin();
+  }
+  function finish(title, text) {
+    stopped = true;
+    $("summary-title").textContent = title;
+    $("summary-text").textContent = text;
+    render();
+  }
+  function stopRepeating() {
+    if (stopped) return;
+    finish("Stopped", laps ? `You played it ${laps === 1 ? "once" : `${laps} times`} all the way through. Last time: ${lastLap}` : "You stopped before the end.");
   }
   function begin() { hit = new Set(); missed = revealed = false; wrong = null; render(); }
 
@@ -322,8 +336,14 @@ kbd { font-family: var(--font-ui); font-size: 0.8rem; border: 1px solid var(--li
       if (!missed) clean++;
       pos++;
       if (pos < steps.length) return begin();
-      stopped = true;
-      $("summary-text").textContent = `${clean} of ${steps.length} right first time.` + (clean === steps.length ? " Try it with a steady beat, or with the other hand." : "");
+      const result = `${clean} of ${steps.length} right first time.`;
+      if (store.repeat) {
+        laps++;
+        lastLap = result;
+        pos = clean = 0;
+        return begin();
+      }
+      return finish("You reached the end", result + (clean === steps.length ? " Try it with a steady beat, or with the other hand." : ""));
     } else {
       missed = true;
       wrong = midi;
@@ -357,7 +377,7 @@ kbd { font-family: var(--font-ui); font-size: 0.8rem; border: 1px solid var(--li
 
   function drawHand(g, m, hand, x) {
     const c = STAFF[hand];
-    const time = !stopped && steps.length ? steps[pos].time : Infinity;
+    const time = pos < steps.length ? steps[pos].time : Infinity;
     const inside = m.start >= song.measures[from].start && m.start <= song.measures[to].start;
     const all = svgEl("g", { class: "hand" + (active(hand) ? "" : " off") + (inside ? "" : " outside") });
     g.appendChild(all);
@@ -369,8 +389,8 @@ kbd { font-family: var(--font-ui); font-size: 0.8rem; border: 1px solid var(--li
         else all.appendChild(svgEl("text", { class: "music", x: cx, y: c.y, "text-anchor": "middle", style: `font-size:${4 * S}px` }, n.size === 4 ? "\u{1D13D}" : "\u{1D13E}"));
         continue;
       }
-      const isNow = active(hand) && inside && n.time === time && n.ds.some(d => sounds(m, n, d));
-      const isDone = active(hand) && inside && (stopped || n.time < time || (isNow && n.ds.every(d => hit.has(midiOf(d)))));
+      const isNow = !stopped && active(hand) && inside && n.time === time && n.ds.some(d => sounds(m, n, d));
+      const isDone = active(hand) && inside && (n.time < time || (isNow && n.ds.every(d => hit.has(midiOf(d)))));
       const el = svgEl("g", { class: isDone ? "done" : isNow ? "now" : "" });
       all.appendChild(el);
       for (const d of n.ds) {
@@ -489,6 +509,7 @@ kbd { font-family: var(--font-ui); font-size: 0.8rem; border: 1px solid var(--li
     $("controls").hidden = $("answer").hidden = stopped;
     $("summary").hidden = !stopped;
     $("letters").hidden = connected;
+    $("stop").hidden = !store.repeat || !steps.length;
     $("count").textContent = steps.length ? `${pos} of ${steps.length} · Right first time: ${clean}` : "";
     drawScore();
     drawKeyboard();
@@ -505,7 +526,8 @@ kbd { font-family: var(--font-ui); font-size: 0.8rem; border: 1px solid var(--li
     } else if (revealed) say("letter", rest.map(k => LETTERS[k.d % 7]).join(" + "),
       (store.hands === "both" ? rest.map(k => handName(k.hand)).join(" + ") + ". " : "") + "Now play it.");
     else if (hit.size) say("prompt", `Good. Now the other note: ${rest.map(k => handName(k.hand).toLowerCase()).join(" and ")}.`);
-    else say("prompt", rest.length > 1 ? "Play the highlighted notes together." : `Play the highlighted note${store.hands === "both" ? ` with your ${handName(rest[0].hand).toLowerCase()}` : ""}.`);
+    else say("prompt", rest.length > 1 ? "Play the highlighted notes together." : `Play the highlighted note${store.hands === "both" ? ` with your ${handName(rest[0].hand).toLowerCase()}` : ""}.`,
+      laps && !pos ? `Time ${laps + 1}. Last time: ${lastLap}` : "");
   }
 
   // --- Piano ---
@@ -633,6 +655,7 @@ kbd { font-family: var(--font-ui); font-size: 0.8rem; border: 1px solid var(--li
     const t = e.target;
     if (t.id === "file") return;
     if (t.id === "names") { store.names = t.checked; save(); return render(); }
+    if (t.id === "repeat") { store.repeat = t.checked; save(); return render(); }
     if (t.id === "song") choose(t.value);
     if (t.name === "hands") { store.hands = t.value; restart(); }
     if (t.id === "from") { from = Number(t.value); to = Math.max(to, from); }
@@ -662,6 +685,7 @@ kbd { font-family: var(--font-ui); font-size: 0.8rem; border: 1px solid var(--li
   kb.addEventListener("click", (e) => { if (!connected && e.target.dataset.midi) played(Number(e.target.dataset.midi)); });
   $("go").addEventListener("click", (e) => { e.currentTarget.blur(); showMe(); });
   $("restart").addEventListener("click", (e) => { e.currentTarget.blur(); restart(); });
+  $("stop").addEventListener("click", (e) => { e.currentTarget.blur(); stopRepeating(); });
   $("again").addEventListener("click", (e) => { e.currentTarget.blur(); restart(); });
   document.addEventListener("keydown", (e) => {
     if (e.metaKey || e.ctrlKey || e.altKey || e.repeat) return;
@@ -684,6 +708,7 @@ kbd { font-family: var(--font-ui); font-size: 0.8rem; border: 1px solid var(--li
 
   document.querySelector(`input[name=hands][value=${store.hands}]`).checked = true;
   $("names").checked = !!store.names;
+  $("repeat").checked = !!store.repeat;
   choose(store.song);
 })();
 </script>
