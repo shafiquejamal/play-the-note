@@ -119,7 +119,9 @@ select { font: inherit; font-size: 0.92rem; color: var(--ink); background: var(-
 .answer .miss { color: var(--bad); font-size: 1.1rem; font-weight: 700; }
 .answer .detail b { color: var(--ink); }
 
-.custom label[for="song"] { flex: 1 1 100%; }
+.song { flex: 1 1 100%; display: flex; flex-wrap: wrap; align-items: center; gap: 8px 12px; }
+.song label { flex: 1 1 100%; }
+#file-note { font-size: 0.92rem; color: var(--muted); }
 #open { padding: 7px 14px; font-size: 0.92rem; }
 .kb-wrap { overflow-x: auto; }
 .kb { width: 100%; height: auto; display: block; }
@@ -163,7 +165,12 @@ kbd { font-family: var(--font-ui); font-size: 0.8rem; border: 1px solid var(--li
 
   <div class="settings" id="settings">
     <div class="group custom">
-      <label for="song">Song<select id="song"></select></label>
+      <div class="song">
+        <label for="song">Song<select id="song"></select></label>
+        <button id="open" type="button">Add a song file</button>
+        <input type="file" id="file" accept=".json,application/json" hidden>
+        <span id="file-note" role="status"></span>
+      </div>
       <label for="from">From measure<select id="from"></select></label>
       <label for="to">To measure<select id="to"></select></label>
     </div>
@@ -172,9 +179,6 @@ kbd { font-family: var(--font-ui); font-size: 0.8rem; border: 1px solid var(--li
       <div class="seg" role="radiogroup" aria-labelledby="hands-label"><input type="radio" name="hands" id="hands-right" value="right" checked><label for="hands-right">Right</label><input type="radio" name="hands" id="hands-left" value="left"><label for="hands-left">Left</label><input type="radio" name="hands" id="hands-both" value="both"><label for="hands-both">Both</label></div>
     </div>
     <label class="check" for="names"><input type="checkbox" id="names"> <span>Show letters</span></label>
-    <button id="open" type="button">Add a song file</button>
-    <input type="file" id="file" accept=".json,application/json" hidden>
-    <span id="file-note" role="status"></span>
   </div>
 
   <section class="card" id="card">
