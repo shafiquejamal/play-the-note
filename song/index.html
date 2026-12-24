@@ -97,6 +97,7 @@ header p { margin: 2px 0 0; color: var(--muted); font-size: 0.95rem; }
 .score .beam { stroke-width: 4.5; }
 .score text { font-family: var(--font-ui); font-size: 11px; fill: currentColor; }
 .score .music { font-family: var(--font-music); }
+.score .time { fill: currentColor; stroke: none; font: bold 26px "Times New Roman", "Noto Serif", serif; text-anchor: middle; }
 .score .num { fill: var(--muted); font-size: 10px; }
 .score .name { font-weight: 700; font-size: 12px; text-anchor: middle; }
 .score ellipse, .score .solid { fill: currentColor; stroke: none; }
@@ -372,7 +373,7 @@ kbd { font-family: var(--font-ui); font-size: 0.8rem; border: 1px solid var(--li
   }
 
   // --- Sheet music ---
-  const S = 9, WIDTH = 360, LINE_H = 192, LEFT = 46;
+  const S = 9, WIDTH = 360, LINE_H = 192, LEFT = 60;
   const STAFF = {   // y is the bottom line
     right: { bottom: 30, mid: 34, top: 38, y: 72, glyph: "\u{1D11E}", anchor: 32, dy: 17 / 16, names: 13 },
     left: { bottom: 18, mid: 22, top: 26, y: 152, glyph: "\u{1D122}", anchor: 24, dy: 40 / 16, names: 180 } };
@@ -465,6 +466,8 @@ kbd { font-family: var(--font-ui); font-size: 0.8rem; border: 1px solid var(--li
       for (const c of Object.values(STAFF)) {
         for (let i = 0; i < 5; i++) g.appendChild(svgEl("line", { x1: 8, x2: width - 2, y1: c.y - i * S, y2: c.y - i * S }));
         g.appendChild(svgEl("text", { class: "music", x: 12, y: yOf(c, c.anchor) + c.dy * S, style: `font-size:${4 * S}px` }, c.glyph));
+        // Time signature: printed music shows it once, but practice can start anywhere, so it is on every line.
+        [4, song.beats].forEach((n, i) => g.appendChild(svgEl("text", { class: "time", x: 52, y: c.y - i * 2 * S - 0.3 }, String(n))));
       }
       const bar = (x, cls) => g.appendChild(svgEl("line", { class: cls || "", x1: x, x2: x, y1: STAFF.right.y - 4 * S, y2: STAFF.left.y }));
       bar(8);
